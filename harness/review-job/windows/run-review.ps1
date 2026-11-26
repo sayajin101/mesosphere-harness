@@ -74,12 +74,19 @@ if ($slot.Code -eq 1) {
     $staleNote = "`n`nHOUSEKEEPING INPUT: a previous run of this job did not finish ($($slot.Names)). " +
                  "Report it under Housekeeping as a job that died mid run, so it is not " +
                  "mistaken for a quiet week."
+    # And on the desktop now, since the digest may be days from being read.
+    Log "notice: $(Send-FailureNotice -Title 'Vault review job: a run died' -Body "A previous run never finished ($($slot.Names)). Logs: $logDir")"
 }
 
 [void](Start-RunMarker -LogDir $logDir -Date $today)
 $ref = Join-Path $logDir 'run-start.ref'
 function Fail($detail) {
     Log "FAIL: $detail"
+    # The status file alone reached nobody for three weeks in November 2026, so a
+    # failure is also put on the desktop. Best effort: whatever the notice does, the
+    # outcome below is recorded and the exit code is 1.
+    $notice = Send-FailureNotice -Title 'Vault review job failed' -Body "$today $detail Log: $log"
+    Log "notice: $notice"
     [void](Complete-Run -LogDir $logDir -Date $today -Outcome 'failed' -Detail $detail)
     exit 1
 }

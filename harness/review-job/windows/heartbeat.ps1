@@ -172,3 +172,37 @@ function Invoke-Watchdog {
     }
     return $p.ExitCode
 }
+
+# Tell the owner on the desktop, the moment a run fails. The status file alone reached
+# nobody: in November 2026 one run failed on an expired login, the next on exhausted
+# credits, and the one after never started with the machine off, and three weeks
+# passed before anyone looked. The session start hook says the same thing in every new
+# session (harness/session_context.py); this is the immediate half. It needs the task
+# to run as the logged on user (LogonType Interactive), which is how it is deployed.
+# Best effort by design: it never throws, so a notice that cannot be shown never
+# changes the run's outcome, and it returns where the notice went (toast, file, or
+# error: why) for the log. MESOSPHERE_NOTIFY_FILE sends it to a file instead of the
+# screen, which is how the selftest proves it without putting toasts on the desktop.
+function Send-FailureNotice {
+    param([Parameter(Mandatory)][string]$Title, [string]$Body = '')
+    try {
+        if ($env:MESOSPHERE_NOTIFY_FILE) {
+            Add-Content -Path $env:MESOSPHERE_NOTIFY_FILE -Value "$Title | $Body" -Encoding UTF8 -ErrorAction Stop
+            return 'file'
+        }
+        $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        $null = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+        $t = [System.Security.SecurityElement]::Escape($Title)
+        $b = [System.Security.SecurityElement]::Escape($Body)
+        $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+        $xml.LoadXml("<toast><visual><binding template=`"ToastGeneric`"><text>$t</text><text>$b</text></binding></visual></toast>")
+        # Windows PowerShell's own app id: a toast needs a registered sender, and this
+        # one exists on every Windows 10 and 11 machine.
+        $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show(
+            (New-Object Windows.UI.Notifications.ToastNotification $xml))
+        return 'toast'
+    } catch {
+        return "error: $($_.Exception.Message)"
+    }
+}

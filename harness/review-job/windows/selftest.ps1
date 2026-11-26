@@ -33,7 +33,7 @@ $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("mesosphere-selftest-" + [gu
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $savedEnv = @{}
 'MESOSPHERE_VAULT','MESOSPHERE_CLAUDE','MESOSPHERE_MAX_SECONDS','MESOSPHERE_STATE','MESOSPHERE_MEMORY_ROOT','MESOSPHERE_SELFTEST_OUT','MESOSPHERE_REVIEW_JOB',
-'MESOSPHERE_ADAPTER','MESOSPHERE_CODEX','MESOSPHERE_GEMINI','MESOSPHERE_CURSOR','MESOSPHERE_AGY' |
+'MESOSPHERE_ADAPTER','MESOSPHERE_CODEX','MESOSPHERE_GEMINI','MESOSPHERE_CURSOR','MESOSPHERE_AGY','MESOSPHERE_NOTIFY_FILE' |
     ForEach-Object { $savedEnv[$_] = [Environment]::GetEnvironmentVariable($_) }
 # Cleared, so review-job-marker proves the WRAPPER sets it: inherited from whoever ran
 # this suite (the review job itself, say), it would pass with the wrapper's line gone.
@@ -247,6 +247,8 @@ public static class FakeEngine {
         New-Item -ItemType Directory -Path $state -Force | Out-Null
         $env:MESOSPHERE_VAULT = $v; $env:MESOSPHERE_CLAUDE = $fake; $env:MESOSPHERE_MAX_SECONDS = "$max"
         $env:MESOSPHERE_STATE = $state; $env:MESOSPHERE_MEMORY_ROOT = $mem; $env:MESOSPHERE_SELFTEST_OUT = $state
+        # Failure notices go to a file, never the desktop, unless a case names another path.
+        $env:MESOSPHERE_NOTIFY_FILE = if ($script:NotifyFile) { $script:NotifyFile } else { Join-Path $state 'notice.txt' }
         # MESOSPHERE_PROMPT is withheld from the child: it points this suite's sweep checks
         # at the real prompt, and inherited it would make the wrapper read that instead
         # of the throwaway vault's, leaving its own default derivation untested.
@@ -343,6 +345,27 @@ public static class FakeEngine {
     $after = & git.exe -C $v3 rev-list --count HEAD
     Check 'unstaged-ignored-digest' ($r.Rc -eq 1 -and $before -eq $after -and (Test-Path "$v3\episodic\review-digest-selftest.md") -and
                                      (StatusOf "$tmp\s3") -match '^failed .*written but nothing staged') "rc=$($r.Rc) (want 1) commits $before->$after status='$(StatusOf "$tmp\s3")' out=$($r.Out)"
+
+    # failure-notice: a failed run puts a notice in front of the owner, a good run does
+    # not, a previous run that died is announced too, and a notice that cannot be
+    # delivered leaves the failed outcome and exit code exactly as they were.
+    $n3 = if (Test-Path "$tmp\s3\notice.txt") { (Get-Content "$tmp\s3\notice.txt" -Raw -Encoding UTF8) } else { '' }
+    $n1 = Test-Path "$tmp\s1\notice.txt"
+    $vd = Join-Path $tmp 'vdead'; New-Vault $vd
+    New-Item -ItemType Directory -Path "$tmp\sdead\logs" -Force | Out-Null
+    Set-Content "$tmp\sdead\logs\inflight-2025-12-25.marker" 'pid=0 started=2025-12-25 20:00:00 host=x' -Encoding utf8
+    $rd = Invoke-E2E $vd "$tmp\claude-nothing.exe" 60 "$tmp\sdead" $emptyMem
+    $nd = if (Test-Path "$tmp\sdead\notice.txt") { (Get-Content "$tmp\sdead\notice.txt" -Raw -Encoding UTF8) } else { '' }
+    $script:NotifyFile = Join-Path $tmp 'no\such\folder\notice.txt'
+    $vu = Join-Path $tmp 'vunshown'; New-Vault $vu
+    $ru = Invoke-E2E $vu "$tmp\claude-ignored.exe" 60 "$tmp\sunshown" $emptyMem
+    $script:NotifyFile = $null
+    $lu = Get-ChildItem "$tmp\sunshown\logs" -Filter 'run-*.log' | Select-Object -First 1
+    $lut = if ($lu) { Get-Content $lu.FullName -Raw -Encoding UTF8 } else { '' }
+    Check 'failure-notice' ($n3 -match 'Vault review job failed \| .*written but nothing staged' -and -not $n1 -and
+                            $rd.Rc -eq 0 -and $nd -match 'a run died \| .*inflight-2025-12-25' -and
+                            $ru.Rc -eq 1 -and (StatusOf "$tmp\sunshown") -match '^failed .*written but nothing staged' -and
+                            $lut -match 'notice: error: ' -and -not (InflightLeft "$tmp\sunshown")) "failed run notice: '$n3' | good run left a notice: $n1 | dead run rc=$($rd.Rc) notice: '$nd' | undeliverable: rc=$($ru.Rc) (want 1) status='$(StatusOf "$tmp\sunshown")' log has notice error: $($lut -match 'notice: error: ')"
 
     # e2e 4: the watchdog fires. A killed run must still record an outcome.
     $v4 = Join-Path $tmp 'v4'; New-Vault $v4; New-Claude "$tmp\claude-hang.exe" 'hang'
