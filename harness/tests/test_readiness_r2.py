@@ -13,7 +13,7 @@ shapes past the scrubber, and closed over an audit saying "A3 is not covered".
 import importlib.util, json, os, pathlib, re, subprocess, sys, tempfile, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from _ledgerkit import (ENGINE, HARNESS, STOP, blocked, check, declared, file_check, finish,
+from _ledgerkit import (ENGINE, HARNESS, PY, STOP, blocked, check, declared, file_check, finish,
                         forge_tick, guard, led, make_repo, stop)
 
 ROOT = HARNESS.parent
@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # gate marks its status run, and a timed out check's whole process group dies.
     root = make_repo(tmp / "nested")
     (root / "seen.txt").write_text("")
-    probe = f"{sys.executable} -c \"import os;open('seen.txt','a').write(os.environ.get('LEDGER_STOP_GATE_ACTIVE','-'))\""
+    probe = f"{PY} -c \"import os;open('seen.txt','a').write(os.environ.get('LEDGER_STOP_GATE_ACTIVE','-'))\""
     declared(root, [("HOLD", "the probe runs", probe)])
     eng(root, "run")
     (root / "seen.txt").write_text("")

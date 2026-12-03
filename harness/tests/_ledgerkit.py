@@ -12,6 +12,16 @@ STOP = HOOKS / "stop-gate.py"
 GUARD = HOOKS / "lock-guard.py"
 PY = pathlib.Path(sys.executable).as_posix()
 
+
+def bash():
+    """The bash a documented wiring snippet runs under: /bin/bash, or Git Bash on Windows,
+    found the way the engine finds it (never WSL's launcher, and /bin/bash does not exist)."""
+    if os.name != "nt":
+        return "/bin/bash"
+    sys.path.insert(0, str(HARNESS))
+    import ledger
+    return ledger.windows_bash() or "bash"
+
 fails = []
 
 

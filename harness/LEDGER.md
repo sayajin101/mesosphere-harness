@@ -155,7 +155,7 @@ ledger.py close --archive-to episodic      # re-runs ticked checks; summary scru
 ledger.py --force close                    # override: closes over unmet work, logged FORCED, named by the stop gate for a day
 ```
 
-Every CHECK runs in the folder that holds `.ledger`, wherever the command was typed, so `run` in a subfolder and the stop gate at the root judge the same thing. Checks run in a plain shell, never a login shell, so nothing in the owner's profile runs first; on Windows Git Bash keeps `-l`, which is what puts its tools on PATH. A draft can be replaced with `--force open`, which retires it to `closed/`; a declared ledger never can: close it first.
+Every CHECK runs in the folder that holds `.ledger`, wherever the command was typed, so `run` in a subfolder and the stop gate at the root judge the same thing. Checks run in a plain shell, never a login shell, so nothing in the owner's profile runs first; on Windows Git Bash keeps `-l`, which is what puts its tools on PATH, and starts with HOME on an empty folder, so the owner's profile still never runs (the check gets the real HOME back). A draft can be replaced with `--force open`, which retires it to `closed/`; a declared ledger never can: close it first.
 
 ## 9. Enforcement points
 

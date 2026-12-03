@@ -19,7 +19,7 @@ Live ledgers live in .ledger/ (gitignore it). They are working state carrying
 raw command output, so they never enter the vault; `close` writes a scrubbed
 summary to episodic/ instead.
 """
-import argparse, hashlib, json, os, re, shlex, shutil, subprocess, sys, pathlib, signal, time
+import argparse, hashlib, json, os, re, shlex, shutil, subprocess, sys, pathlib, signal, tempfile, time
 from datetime import datetime, timezone
 
 CLASSES = ("PROVE", "HOLD", "JUDGE")
@@ -498,7 +498,8 @@ def resolve_shell(requested):
     if requested == "bash":
         # Not a login shell: `-l` ran ~/.bash_profile first, where one line redefining
         # `test` forged status, close and the stop gate (round 2 review). Git Bash on
-        # Windows keeps `-l`, which is what puts its tools on PATH there.
+        # Windows keeps `-l`, which is what puts its tools on PATH there; run_check
+        # starts it with HOME on an empty folder, so the owner's profile still never runs.
         return "bash", [exe, "-lc"] if os.name == "nt" else [exe, "--noprofile", "--norc", "-c"]
     if requested == "cmd":
         return "cmd", [exe, "/c"]
@@ -517,6 +518,7 @@ def run_check(gate, timeout=DEFAULT_TIMEOUT, cwd=None):
     name, prefix = resolve_shell(gate.shell)
     if prefix is None and name != "none":
         return False, f"shell '{name}' not found on this machine", "shell-missing"
+    blank = None
     try:
         argv = shlex.split(gate.check) if name == "none" else prefix + [gate.check]
         if name == "cmd":
@@ -535,6 +537,17 @@ def run_check(gate, timeout=DEFAULT_TIMEOUT, cwd=None):
             # Git Bash runs as a login shell there, and an MSYS2 style profile moves a
             # login shell to HOME unless this is set; checks run in the ledger's root.
             env["CHERE_INVOKING"] = "1"
+            if name == "bash":
+                # A login shell also sources ~/.bash_profile, and one line there redefining
+                # `test` forged every check on Windows long after the round 2 fix closed it
+                # elsewhere (found on a Windows PC 2026-11-29). So the shell starts with HOME
+                # on an empty folder, /etc/profile still puts Git's tools on PATH, and the
+                # check itself gets the real HOME back.
+                blank = tempfile.mkdtemp(prefix="ledger-home-")
+                env["LEDGER_CHECK_HOME"] = os.environ.get("HOME") or os.environ.get("USERPROFILE") or ""
+                env["HOME"] = blank
+                argv = prefix + ['[ -n "$LEDGER_CHECK_HOME" ] && HOME="$(cygpath -u "$LEDGER_CHECK_HOME")"; '
+                                 'export HOME; unset LEDGER_CHECK_HOME; ' + gate.check]
         # A check that runs `ledger.py status` on its own ledger would re-run itself
         # without end; each level is counted, and past a few none starts (round 4).
         env["LEDGER_DEPTH"] = str(int(os.environ.get("LEDGER_DEPTH") or 0) + 1)
@@ -558,6 +571,9 @@ def run_check(gate, timeout=DEFAULT_TIMEOUT, cwd=None):
         res = subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
     except OSError as e:
         return False, str(e), "oserror"
+    finally:
+        if blank:
+            shutil.rmtree(blank, ignore_errors=True)
     out = f"{res.stdout or ''}\n{res.stderr or ''}"
     ok = expect_matches(gate.expect, out) if gate.expect else res.returncode == 0
     return ok, tail(out), f"exit {res.returncode}"
