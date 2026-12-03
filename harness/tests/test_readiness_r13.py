@@ -45,8 +45,8 @@ with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
 
     # 1: `|| true` with no EXPECT is refused, for HOLD and PROVE alike.
-    for suffix in ("|| true", "|| :", "; exit 0"):
-        root = make_repo(tmp / f"true{len(suffix)}{suffix[-1]}")
+    for n, suffix in enumerate(("|| true", "|| :", "; exit 0")):
+        root = make_repo(tmp / f"true{n}")  # not the suffix itself: ':' is illegal in a Windows name
         draft(root, ["- [ ] G1 HOLD: the test suite stays green",
                      f"      CHECK: {sys.executable} -c \"import sys; sys.exit(1)\" {suffix}"])
         r = eng(root, "declare")

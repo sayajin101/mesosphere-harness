@@ -13,7 +13,7 @@ scrubber.
 import json, os, pathlib, re, subprocess, sys, tempfile, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from _ledgerkit import (ENGINE, HARNESS, STOP, blocked, check, declared, file_check, finish,
+from _ledgerkit import (ENGINE, HARNESS, PY, STOP, blocked, check, declared, file_check, finish,
                         guard, led, make_repo, stop)
 
 ROOT = HARNESS.parent
@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # F4: one budget for all ledgers, so two slow ones cannot outrun the hook.
     root = make_repo(tmp / "slow")
-    slow = f"{sys.executable} -c \"import time;time.sleep(6)\""
+    slow = f"{PY} -c \"import time;time.sleep(6)\""
     for s in ("a", "b"):
         declared(root, [("HOLD", "a slow check", slow)], session=s)
         eng(root, "--session", s, "run")
@@ -96,7 +96,7 @@ with tempfile.TemporaryDirectory() as tmp:
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
     root = make_repo(tmp / "deadline")
-    declared(root, [("HOLD", "a slow check", f"{sys.executable} -c \"import time;time.sleep(5)\"")])
+    declared(root, [("HOLD", "a slow check", f"{PY} -c \"import time;time.sleep(5)\"")])
     eng(root, "run")
     t0 = time.monotonic()
     r = eng(root, "status", LEDGER_DEADLINE=str(time.time() - 1))

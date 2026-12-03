@@ -12,7 +12,7 @@ out was locked as a red one, and a missing engine let the turn end in silence.
 import importlib.util, json, os, pathlib, re, subprocess, sys, tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from _ledgerkit import (ENGINE, HARNESS, STOP, blocked, check, declared, file_check, finish,
+from _ledgerkit import (ENGINE, HARNESS, PY, STOP, blocked, check, declared, file_check, finish,
                         make_repo, stop)
 
 CLEAN = {k: v for k, v in os.environ.items()
@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as tmp:
     eng(root, "open", "--title", "s", "--prompt-file", "p.txt")
     lp = root / ".ledger" / "t.md"
     lp.write_text(lp.read_text().replace("-->\n\n## Asks", "-->\n- [ ] G1 PROVE: slow\n"
-                  f"      CHECK: {sys.executable} -c \"import time;time.sleep(5)\"\n\n## Asks", 1))
+                  f"      CHECK: {PY} -c \"import time;time.sleep(5)\"\n\n## Asks", 1))
     lp.write_text(re.sub(r"(?m)^(A\d+ .*) -> \?$", r"\1 -> G1", lp.read_text()))
     r = eng(root, "--timeout", "1", "declare")
     check("a baseline that timed out is refused, naming --timeout",

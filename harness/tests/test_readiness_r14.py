@@ -55,7 +55,7 @@ class WinStyle(Base):
     # str() the way WindowsPath renders it; the file system still sees the real path.
     def __str__(self): return Base.__str__(self).replace("/", chr(92))
     def __fspath__(self): return Base.__str__(self)
-    def as_posix(self): return Base.__str__(self)
+    def as_posix(self): return Base.__str__(self).replace(chr(92), "/")  # the real WindowsPath does this too
 real = verify.notes
 verify.notes = lambda: (WinStyle(p) for p in real())
 verify.check_dashes()

@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as tmp:
     body = (root / ".ledger" / "t.md").read_text(encoding="utf-8")
     check("a UTF-16 prompt file opens with its three asks",
           len(re.findall(r"(?m)^A\d+ ", body)) == 3 and "\x00" not in body, r.stdout + r.stderr)
-    root = make_repo(tmp / "nul")
+    root = make_repo(tmp / "nuls")  # not "nul": a reserved device name on Windows
     (root / "p.txt").write_bytes(text.encode("utf-16-le"))
     r = eng(root, "open", "--title", "nul", "--prompt-file", "p.txt")
     check("a prompt file full of NULs is refused, not opened empty",
