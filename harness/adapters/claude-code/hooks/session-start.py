@@ -34,13 +34,19 @@ at the vault root, which is gitignored. Example config:
   {"remind_after_days": 7, "at_most_every_hours": 24}
 
 Any error in the reminder is swallowed: a reminder must never stop the vault loading.
+
+Review job health (always on where the job runs): a fresh session (source "startup"
+or "clear") reads the weekly review job's status files under MESOSPHERE_STATE, default
+~/schedules/mesosphere-review, and tells the owner when the last run failed or no run
+has finished in over 8 days. It is not throttled and stops only when a run succeeds.
+A machine without that folder gets nothing. See harness/review-job/README.md.
 """
 import json, os, pathlib, sys
 
 # The context itself is built by the vendor neutral core in harness/session_context.py;
 # this hook only wraps it in the JSON Claude Code's SessionStart event expects.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
-from session_context import CORE, loaded_context, missing_context, reminder  # noqa: E402
+from session_context import CORE, loaded_context, missing_context, reminder, review_job_health  # noqa: E402
 
 def vault_root():
     override = os.environ.get("MESOSPHERE_DIR")
@@ -76,7 +82,11 @@ def main():
         if nudge:
             context += ("\n\nREVIEW REMINDER: " + nudge + " Mention this to the owner once, then "
                         "offer to go through the oldest digest item by item; never decide for them.")
-        emit(context, nudge)
+        health = review_job_health(source)
+        if health:
+            context += ("\n\nREVIEW JOB: " + health + " Tell the owner this at the start of your "
+                        "first reply, once, before anything else.")
+        emit(context, " | ".join(x for x in (health, nudge) if x) or None)
     except OSError as exc:
         emit(missing_context(root, [str(exc)]), "Vault NOT loaded: the vault could not be read")
     return 0
