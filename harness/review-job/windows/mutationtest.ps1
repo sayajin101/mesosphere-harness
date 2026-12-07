@@ -117,6 +117,7 @@ try {
     Mutant 'grants-last'    'run-review.ps1' '@($grants) + @($AgentCmd | Select-Object -Skip 1)' '@($AgentCmd | Select-Object -Skip 1) + @($grants)'
     Mutant 'naive-quoting'  'heartbeat.ps1'  "`$q = `$Value -replace '(\\*)`"', '`$1`$1\`"' -replace '(\\+)`$', '`$1`$1'" '$q = $Value'
     Mutant 'batch-allowed'  'run-review.ps1' "if (`$agentExe.Source -match '\.(cmd|bat)`$') { Fail " "if (`$agentExe.Source -match '\.(cmd|bat)`$') { Log "
+    Mutant 'failure-notice' 'run-review.ps1' "`$notice = Send-FailureNotice -Title 'Vault review job failed' -Body `"`$today `$detail Log: `$log`"" "`$notice = 'skipped'"
     Invoke-Pending 3
 }
 finally {

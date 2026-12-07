@@ -86,3 +86,78 @@ def reminder(root, source, now=None):
                 "Ask this session to walk you through the oldest digest.")
     except Exception:
         return None
+
+
+# The weekly review job records each run's outcome in its state folder, outside the
+# clone. That record reached nobody: in November 2026 one run failed on an expired
+# login, the next on exhausted credits, and the one after never started because the
+# machine was off, and three weeks passed before anyone looked. So every new session
+# reads the record and says so when the job is not healthy.
+STATE_ENV = "MESOSPHERE_STATE"
+STATE_DEFAULT = ("schedules", "mesosphere-review")
+GOOD_OUTCOMES = {"committed", "nothing-new", "ok", "no-op"}  # Windows words, then the Mac's
+OVERDUE_DAYS = 8  # a weekly job plus a day of slack
+
+
+def default_state():
+    override = os.environ.get(STATE_ENV)
+    return pathlib.Path(override).expanduser() if override else pathlib.Path.home().joinpath(*STATE_DEFAULT)
+
+
+def review_runs(state):
+    """Every recorded run as (mtime, outcome, when, detail), oldest first.
+
+    Windows keeps one logs/status-DATE.txt per run, "<outcome> <date> <time> <detail>";
+    the Mac keeps a single last-run.status, "<date> <time> outcome=<word> detail=<text>".
+    """
+    runs = []
+    for p in (state / "logs").glob("status-*.txt") if (state / "logs").is_dir() else []:
+        if not re.fullmatch(r"status-\d{4}-\d{2}-\d{2}\.txt", p.name):
+            continue
+        first = (p.read_text(encoding="utf-8-sig", errors="replace").strip().split("\n") or [""])[0]
+        m = re.match(r"(\S+)\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*(.*)", first)
+        if m:
+            runs.append((p.stat().st_mtime, m.group(1), m.group(2), m.group(3).strip()))
+    mac = state / "last-run.status"
+    if mac.is_file():
+        first = (mac.read_text(encoding="utf-8-sig", errors="replace").strip().split("\n") or [""])[0]
+        m = re.match(r"(\S+ \S+) outcome=(\S+)(?: detail=(.*))?", first)
+        if m:
+            detail = (m.group(3) or "").strip()
+            runs.append((mac.stat().st_mtime, m.group(2), m.group(1), "" if detail == "none" else detail))
+    return sorted(runs)
+
+
+def review_job_health(source, state=None, now=None):
+    """Return a line for the owner when the review job is unhealthy, else None.
+
+    Fires on a fresh session ("startup" or "clear") and on every one of them, not
+    throttled: it stops only when a run succeeds. A machine without the job (no state
+    folder, or no run recorded) gets nothing.
+    """
+    if source not in ("startup", "clear"):
+        return None
+    state = pathlib.Path(state) if state else default_state()
+    try:
+        if not state.is_dir():
+            return None
+        runs = review_runs(state)
+        if not runs:
+            return None
+        now = time.time() if now is None else now
+        good = [r for r in runs if r[1] in GOOD_OUTCOMES]
+        last_good = good[-1][2][:10] if good else "none on record"
+        last = runs[-1]
+        if last[1] not in GOOD_OUTCOMES:
+            detail = (last[3] or "no detail recorded")[:300]
+            return (f"Review job FAILED: its last run ({last[2]}) ended '{last[1]}': {detail} "
+                    f"Last good run: {last_good}. Logs: {state.as_posix()}. Fix the cause, then "
+                    "run the job by hand or wait for the next scheduled run.")
+        days = int((now - good[-1][0]) // 86400)
+        if days > OVERDUE_DAYS:
+            return (f"Review job overdue: no run has finished since {last_good} ({days} days). "
+                    "The machine may have been off or asleep at run time, or the schedule is "
+                    f"broken. Logs: {state.as_posix()}.")
+        return None
+    except Exception as exc:  # a health check must never stop the vault loading
+        return f"Review job state could not be read ({exc.__class__.__name__}); check {state.as_posix()} by hand."

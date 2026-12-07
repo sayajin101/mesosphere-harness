@@ -34,6 +34,29 @@ The inflight marker, the status file, the start reference and both logs live in
 would dirty the very tree the job inspects for stray changes, and could be swept
 into a commit. `MESOSPHERE_STATE` overrides the location.
 
+## How a failed run reaches the owner
+
+A status file nobody reads is not a notification. In November 2026 one run failed
+on an expired login, the next on exhausted credits, and the one after never started
+because the machine was off; the status files said so, and three weeks passed before
+anyone looked. So a failure now reaches the owner two ways:
+
+- **Every new session.** The session start hook (`harness/session_context.py`,
+  `review_job_health`) reads the status files under the state folder on every fresh
+  session, Windows layout or Mac layout. When the last run failed it shows the
+  outcome, its detail and the last good date; when no run has finished in over 8
+  days it says the job is overdue, which is how a run that never started shows up.
+  It is not throttled and stops only when a run succeeds. A machine without the
+  state folder sees nothing. The hook reads `MESOSPHERE_STATE` too, so a machine that
+  moves the state folder must set it for interactive sessions as well as for the
+  job.
+- **The desktop, at once, on Windows.** `run-review.ps1` raises a toast when a run
+  fails and when it finds that a previous run died (`Send-FailureNotice` in
+  `windows/heartbeat.ps1`). It needs the task to run as the logged on user, which
+  is how it is deployed. It is best effort and never changes a run's outcome; the
+  log records where each notice went. The Mac wrapper has no desktop notice yet, so
+  on a Mac the session line is the only channel.
+
 ## Nothing machine specific is committed
 
 `run.sh` derives the vault from its own location through `hb_derive_vault`, three

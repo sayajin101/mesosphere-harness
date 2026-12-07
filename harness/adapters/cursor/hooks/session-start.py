@@ -19,7 +19,7 @@ import json, os, pathlib, sys
 
 HERE = pathlib.Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[3]))
-from session_context import CORE, loaded_context, missing_context, reminder  # noqa: E402
+from session_context import CORE, loaded_context, missing_context, reminder, review_job_health  # noqa: E402
 
 
 def main():
@@ -36,6 +36,10 @@ def main():
         nudge = reminder(root, "startup")
         if nudge:
             context += "\n\nREVIEW REMINDER: " + nudge
+        health = review_job_health("startup")
+        if health:
+            context += ("\n\nREVIEW JOB: " + health + " Tell the owner this at the start of your "
+                        "first reply, once, before anything else.")
     sys.stdout.write(json.dumps({"additional_context": context}, ensure_ascii=True))
     return 0
 
