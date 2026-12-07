@@ -15,7 +15,7 @@ verify.py; "COVERED: A2 needs no gate" read as gaps; and three BOOTSTRAP lines.
 import datetime, json, os, pathlib, re, shutil, subprocess, sys, tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from _ledgerkit import ENGINE, HARNESS, check, declared, file_check, finish, make_repo
+from _ledgerkit import ENGINE, HARNESS, PY, bash, check, declared, file_check, finish, make_repo
 
 ROOT = HARNESS.parent
 CLEAN = {k: v for k, v in os.environ.items()
@@ -35,10 +35,12 @@ with tempfile.TemporaryDirectory() as tmp:
         doc = (HARNESS / "adapters" / "claude-code" / "hooks" / f"{hook}.py").read_text(encoding="utf-8")
         m = re.search(r'"command": "((?:[^"\\]|\\.)*)"', doc)
         cmd = json.loads('"' + m.group(1) + '"') if m else ""
-        cmd = re.sub(r"/ABS/PATH/TO/\w+", str(spaced), cmd).replace("python3", sys.executable, 1)
+        # A function replacement, not a string: a Windows path's backslashes read as bad
+        # escapes there. Forward slashes, because the snippet runs under bash.
+        cmd = re.sub(r"/ABS/PATH/TO/\w+", lambda _: spaced.as_posix(), cmd).replace("python3", PY, 1)
         payload = {"session_id": "t", "cwd": str(repo), "hook_event_name": "Stop",
                    "tool_name": "Bash", "tool_input": {"command": "ls"}}
-        r = subprocess.run(["/bin/bash", "-c", cmd], input=json.dumps(payload), capture_output=True,
+        r = subprocess.run([bash(), "-c", cmd], input=json.dumps(payload), capture_output=True,
                            text=True, cwd=str(repo), env=CLEAN, timeout=120)
         check(f"the {hook} wiring snippet starts from a path with a space", r.returncode == 0, (cmd, r.stderr[-200:]))
 
