@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Claude Code SessionStart hook: make the vault load observable instead of trusted.
 
-Injects SOUL.md, IDENTITY.md, INDEX.md and harness/CONTRACT.md in full as
-additionalContext, so a session wears the vault whether or not it follows the
-loader instruction in ~/.claude/CLAUDE.md. A session on 2026-10-07 skipped that
+Injects SOUL.md and IDENTITY.md in full and harness/CONTRACT-CORE.md (the short form of
+the contract) as additionalContext, so a session wears the vault whether or not it follows
+the loader instruction in ~/.claude/CLAUDE.md. Claude Code caps this string at 10,000
+characters and hands the session a 2,000 character preview of anything longer, so INDEX.md
+and the full contract are read by the agent as its first step, and a load that is still
+over the cap says so to the model and to the user. A session on 2026-10-07 skipped that
 instruction and then asserted a hardware fact about the owner's machine that the
 vault plainly contradicted, ran substantial work with no ledger, and broke the
 write rules. Nothing noticed, because an instruction is not observable.
@@ -46,7 +49,11 @@ import json, os, pathlib, sys
 # The context itself is built by the vendor neutral core in harness/session_context.py;
 # this hook only wraps it in the JSON Claude Code's SessionStart event expects.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
-from session_context import CORE, loaded_context, missing_context, reminder, review_job_health  # noqa: E402
+from session_context import COMPACT_CORE, compact_context, missing_context, reminder, review_job_health  # noqa: E402
+
+# Claude Code saves a hook string longer than this to a file and hands the session a 2,000
+# character preview of it, so an over-long load is a load that did not happen.
+CAP = 10000
 
 def vault_root():
     override = os.environ.get("MESOSPHERE_DIR")
@@ -71,13 +78,13 @@ def emit(context, warning=None):
 def main():
     source = source_of_payload()
     root = vault_root()
-    missing = [rel for rel in CORE if not (root / rel).is_file()]
+    missing = [rel for rel in COMPACT_CORE if not (root / rel).is_file()]
     if missing:
         emit(missing_context(root, missing),
              f"Vault NOT loaded: vault files missing under {root.as_posix()}")
         return 0
     try:
-        context = loaded_context(root, source)
+        context = compact_context(root, source)
         nudge = reminder(root, source)
         if nudge:
             context += ("\n\nREVIEW REMINDER: " + nudge + " Mention this to the owner once, then "
@@ -86,7 +93,13 @@ def main():
         if health:
             context += ("\n\nREVIEW JOB: " + health + " Tell the owner this at the start of your "
                         "first reply, once, before anything else.")
-        emit(context, " | ".join(x for x in (health, nudge) if x) or None)
+        over = None
+        if len(context) > CAP:
+            over = (f"Vault load is {len(context)} characters, over Claude Code's {CAP} cap, so it was "
+                    "cut to a preview. Shorten SOUL.md or IDENTITY.md, or the session must read them by hand.")
+            context = ("VAULT LOAD CUT SHORT: " + over + " Read SOUL.md, IDENTITY.md and "
+                       f"harness/CONTRACT.md from {root.as_posix()} in full now, and tell the owner.\n\n" + context)
+        emit(context, " | ".join(x for x in (over, health, nudge) if x) or None)
     except OSError as exc:
         emit(missing_context(root, [str(exc)]), "Vault NOT loaded: the vault could not be read")
     return 0
