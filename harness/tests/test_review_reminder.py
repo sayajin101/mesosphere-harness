@@ -34,6 +34,7 @@ def vault(tmp, digest_ages=(30,), config=None, archived=(), unverified=1, waitin
     for name in ("SOUL.md", "IDENTITY.md", "INDEX.md"):
         (v / name).write_text(f"# {name}\n")
     (v / "harness" / "CONTRACT.md").write_text("# Harness Contract\n")
+    (v / "harness" / "CONTRACT-CORE.md").write_text("# Contract core\n")
     for age in digest_ages:
         d = (date.today() - timedelta(days=age)).isoformat()
         (v / "episodic" / f"review-digest-{d}.md").write_text("digest\n")

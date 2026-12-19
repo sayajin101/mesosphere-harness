@@ -12,6 +12,10 @@ import json, os, pathlib, re, time
 from datetime import date
 
 CORE = ("SOUL.md", "IDENTITY.md", "INDEX.md", "harness/CONTRACT.md")
+# For an engine that caps what a session start hook may inject: SOUL and IDENTITY in full,
+# plus the short form of the contract. INDEX and the full contract are then read by the
+# agent as its first step. Which engines need this is an adapter fact (CAPABILITIES.md).
+COMPACT_CORE = ("SOUL.md", "IDENTITY.md", "harness/CONTRACT-CORE.md")
 
 
 def loaded_context(root, source):
@@ -24,6 +28,20 @@ def loaded_context(root, source):
     ]
     for rel in CORE:
         # A stray byte must not stop the whole vault loading (round 9 review).
+        text = (root / rel).read_text(encoding="utf-8", errors="replace").strip()
+        parts.append(f"===== {rel} =====\n{text}")
+    return "\n\n".join(parts)
+
+
+def compact_context(root, source):
+    parts = [
+        f"VAULT LOADED BY THE SESSIONSTART HOOK (source: {source}). The persona vault is at "
+        f"{root.as_posix()}. SOUL and IDENTITY are injected below in full and are always in "
+        "context: do not re-read them. The contract is injected in its short form. Before "
+        "anything else, read INDEX.md from that path as a map (pull its pages just in time). "
+        "Read harness/CONTRACT.md in full before any vault write or substantial work."
+    ]
+    for rel in COMPACT_CORE:
         text = (root / rel).read_text(encoding="utf-8", errors="replace").strip()
         parts.append(f"===== {rel} =====\n{text}")
     return "\n\n".join(parts)

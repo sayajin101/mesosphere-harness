@@ -5,8 +5,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from _vault import vault_root
 ROOT = vault_root()
 HOOK = str(ROOT / "harness" / "adapters" / "claude-code" / "hooks" / "session-start.py")
-CORE = {"SOUL.md": "# SOUL", "IDENTITY.md": "# IDENTITY", "INDEX.md": "# Index",
-        "harness/CONTRACT.md": "Harness Contract"}
+CORE = {"SOUL.md": "# SOUL", "IDENTITY.md": "# IDENTITY",
+        "harness/CONTRACT-CORE.md": "# Contract core"}
+CAP = 10000  # Claude Code hands the session a 2,000 character preview of anything longer
 
 
 def run(source, env_extra=None):
@@ -44,6 +45,22 @@ for source in ("startup", "resume", "clear", "compact"):
     for name, heading in CORE.items():
         check(f"{source}: injects {name} in full", heading in ctx
               and (ROOT / name).read_text(encoding="utf-8").strip()[-80:] in ctx, "missing or cut")
+    check(f"{source}: fits under the engine's cap", len(ctx) <= CAP, f"{len(ctx)} characters")
+
+with tempfile.TemporaryDirectory() as tmp:
+    big = pathlib.Path(tmp) / "big"
+    (big / "harness").mkdir(parents=True)
+    (big / "SOUL.md").write_text("# SOUL\n" + "x" * CAP, encoding="utf-8")
+    (big / "IDENTITY.md").write_text("# IDENTITY\n", encoding="utf-8")
+    (big / "harness" / "CONTRACT-CORE.md").write_text("# Contract core\n", encoding="utf-8")
+    res = run("startup", {"MESOSPHERE_DIR": str(big)})
+    try:
+        out = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        out = {}
+    ctx = out.get("hookSpecificOutput", {}).get("additionalContext", "")
+    check("over the cap: the model is told first, inside the preview", ctx.startswith("VAULT LOAD CUT SHORT"), ctx[:120])
+    check("over the cap: the user sees a warning", "over Claude Code" in out.get("systemMessage", ""), res.stdout[:200])
 
 with tempfile.TemporaryDirectory() as empty:
     res = run("startup", {"MESOSPHERE_DIR": str(pathlib.Path(empty) / "no-vault-here")})

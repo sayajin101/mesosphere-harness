@@ -110,7 +110,7 @@ try:
 
     # The hooks, each run as the engine runs it, against a throwaway vault.
     vault = tmp / "vault"
-    for rel in sc.CORE:
+    for rel in sorted(set(sc.CORE) | set(sc.COMPACT_CORE)):
         (vault / rel).parent.mkdir(parents=True, exist_ok=True)
         (vault / rel).write_text("# " + rel + "\n\nA stub, so the hook loads a vault.\n", encoding="utf-8")
     vault_env = "MESOSPHERE_DIR"
