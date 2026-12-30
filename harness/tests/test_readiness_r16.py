@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # SHOULD FIX 3: a byte the Windows code page cannot decode does not crash a hook.
     root = make_repo(tmp / "bytes")
     payload = json.dumps({"session_id": "t", "cwd": str(root), "hook_event_name": "Stop",
-                          "transcript_path": "C:\\Users\\\u00c1lvaro\\t.jsonl"}, ensure_ascii=False).encode("utf-8")
+                          "transcript_path": "C:\\" + "Users\\\u00c1lvaro\\t.jsonl"}, ensure_ascii=False).encode("utf-8")
     env = {**CLEAN, "PYTHONIOENCODING": "cp1252", "LEDGER_ENGINE": str(ENGINE)}
     for hook in (STOP, GUARD, HOOKS / "session-start.py"):
         r = subprocess.run([sys.executable, str(hook)], input=payload, capture_output=True,

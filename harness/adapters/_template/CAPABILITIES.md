@@ -6,6 +6,8 @@ What this engine can and cannot do, as observed on the owner's machines. Declare
 
 Verified: <YYYY-MM-DD>, <engine version>, <operating system>.
 
+Keep that line where it is, starting with `Verified:` and the date. `harness/verify.py` reads it and warns once the date is more than 60 days old, or when the line is missing, so a stale description of an engine is noticed instead of trusted.
+
 ## Provides
 
 · **Entry points.** <How a session is pointed at `harness/CONTRACT.md`: a rules file, a system prompt setting, a config file. Where per machine settings live, so absolute paths never reach git.>
