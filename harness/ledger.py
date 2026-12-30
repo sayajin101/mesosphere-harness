@@ -113,7 +113,7 @@ def one_line(name, text):
     the file: on 2026-10-28 a review forged a PROVE pass with one `evidence` call that
     carried a fake ticked gate and a comment opener hiding the real one. So every free
     text argument is refused if it holds a line break of any kind."""
-    if re.search(r"[\r\n\x0b\x0c\x1c-\x1e\x85  ]", text or ""):
+    if re.search(r"[\r\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]", text or ""):
         die(f"{name} must be one line: it holds a line break, which would write raw lines "
             "into the ledger")
     return text
